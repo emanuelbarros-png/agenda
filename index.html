@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agenda</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:ital,wght@0,300;0,400;0,600;0,800;1,400&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter Tight"', 'sans-serif'],
+                    },
+                    colors: {
+                        toshi: {
+                            dark: '#060D19',      // Dark Background
+                            blue: '#0052FF',      // Toshi Blue (Primary)
+                            accent: '#9BDDFF',    // Accent Blue
+                            grey: '#DCE6EF',      // Light Grey
+                            orange: '#FD8308',    // Orange
+                            green: '#0BC95F',     // Green
+                            card: '#0f1826',      // Slightly lighter dark for cards
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Estilos específicos */
+        body {
+            background-color: #060D19;
+            color: #DCE6EF;
+            font-family: 'Inter Tight', sans-serif;
+        }
+
+        .column-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .column-scroll::-webkit-scrollbar-track {
+            background: #060D19;
+        }
+        .column-scroll::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 4px;
+        }
+        .column-scroll::-webkit-scrollbar-thumb:hover {
+            background: #0052FF;
+        }
+
+        .task-card {
+            transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s;
+            cursor: grab;
+        }
+        .task-card:active {
+            cursor: grabbing;
+        }
+        .task-card.dragging {
+            opacity: 0.5;
+            transform: scale(0.95);
+            border: 2px dashed #0052FF;
+        }
+        /* Cursor pointer specific for expandable cards */
+        .task-card.has-notes {
+            cursor: pointer;
+        }
+        
+        .day-column.drag-over {
+            background-color: rgba(0, 82, 255, 0.05);
+            border-radius: 0.5rem;
+            border: 1px dashed #0052FF;
+        }
+
+        .custom-checkbox input:checked + div {
+            background-color: #0BC95F;
+            border-color: #0BC95F;
+        }
+        .custom-checkbox input:checked + div svg {
+            display: block;
+        }
+
+        /* Pomodoro Timer Animation */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.33); }
+            80%, 100% { opacity: 0; }
+        }
+        .pomodoro-active::before {
+            content: '';
+            position: absolute;
+            left: -5px; top: -5px; right: -5px; bottom: -5px;
+            border: 2px solid #0052FF;
+            border-radius: 50%;
+            animation: pulse-ring 1.25s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        /* Animation for expanding notes */
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-5px); max-height: 0; }
+            to { opacity: 1; transform: translateY(0); max-height: 500px; }
+        }
+        .note-content {
+            animation: slideDown 0.2s ease-out forwards;
+        }
+        
+        /* Remove arrows from number input */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden selection:bg-toshi-blue selection:text-white">
+
+    <header class="h-16 border-b border-gray-800 flex items-center justify-between px-6 bg-[#060D19] z-20 shadow-md flex-shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-full bg-toshi-blue flex items-center justify-center text-white shadow-[0_0_10px_rgba(0,82,255,0.5)]">
+                <i data-lucide="cat" class="w-5 h-5"></i>
+            </div>
+            <h1 class="font-extrabold text-xl tracking-tight text-white">Estudo <span class="text-toshi-blue font-light">Semanal</span></h1>
+        </div>
+        
+        <button onclick="openSettings()" class="p-2 hover:bg-white/5 rounded-lg transition-colors text-toshi-grey group" title="Configurações">
+            <i data-lucide="settings" class="w-5 h-5 group-hover:rotate-90 transition-transform duration-500"></i>
+        </button>
+    </header>
+
+    <main class="flex-1 overflow-x-auto overflow-y-hidden bg-[#060D19] relative">
+        <div class="flex h-full min-w-[1200px] xl:min-w-full divide-x divide-gray-800" id="weekBoard">
+            </div>
+    </main>
+
+    <button onclick="openPomodoro()" id="pomodoroBtn" 
+        class="fixed bottom-8 left-8 w-8 h-8 bg-gradient-to-br from-[#0f1826] to-[#060D19] border-2 border-toshi-blue text-toshi-blue rounded-full shadow-[0_0_15px_rgba(0,82,255,0.5)] flex items-center justify-center hover:scale-110 hover:shadow-[0_0_25px_rgba(0,82,255,0.7)] hover:text-white hover:border-white transition-all duration-300 z-30 group active:scale-95">
+        
+        <i data-lucide="timer" class="w-4 h-4 group-hover:rotate-12 transition-transform duration-300"></i>
+        
+        <span class="absolute left-full ml-3 top-1/2 -translate-y-1/2 bg-red-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-lg hidden border border-[#060D19] tracking-wider" id="pomodoroBadge">RUN</span>
+        
+        <div class="absolute inset-0 rounded-full bg-toshi-blue/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+    </button>
+
+    <div id="confirmModal" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden items-center justify-center z-[100]">
+        <div class="bg-toshi-card border border-gray-700 rounded-xl w-full max-w-sm p-6 shadow-2xl transform transition-all scale-100">
+            <div class="text-center mb-6">
+                <div class="w-12 h-12 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center mx-auto mb-4">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-lg font-bold text-white mb-2">Tem certeza?</h3>
+                <p class="text-gray-400 text-sm" id="confirmMessage">Essa ação não pode ser desfeita.</p>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="closeConfirmModal()" class="flex-1 px-4 py-2 text-gray-400 hover:text-white bg-gray-800 hover:bg-gray-700 rounded-lg transition-colors font-medium">
+                    Cancelar
+                </button>
+                <button onclick="executeConfirmAction()" class="flex-1 px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg font-bold transition-colors shadow-lg shadow-red-900/20">
+                    Confirmar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="addModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="bg-toshi-card border border-gray-700 rounded-xl w-full max-w-md p-6 shadow-2xl transform transition-all">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                    <span id="addModalTitleDay">Nova Tarefa</span>
+                </h2>
+                <button onclick="closeAddModal()" class="text-gray-500 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            
+            <div class="space-y-4">
+                <input type="text" id="modalTaskInput" placeholder="O que vamos estudar?" 
+                    class="w-full bg-[#060D19] border border-gray-700 rounded-lg px-4 py-3 text-white focus:border-toshi-blue focus:outline-none focus:ring-1 focus:ring-toshi-blue transition-all placeholder-gray-500 font-medium"
+                    onkeypress="handleModalEnter(event)">
+
+                <div>
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="text-xs text-gray-400 font-bold uppercase tracking-wider">Notas</label>
+                    </div>
+                    <textarea id="modalTaskDesc" rows="3" 
+                        class="w-full bg-[#060D19] border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:border-toshi-blue focus:outline-none focus:ring-1 focus:ring-toshi-blue transition-all placeholder-gray-600 resize-none"
+                        placeholder="Digite suas notas..."></textarea>
+                </div>
+
+                <div>
+                    <p class="text-xs text-gray-400 mb-2 font-bold uppercase tracking-wider">Etiqueta</p>
+                    <div class="flex gap-2 flex-wrap" id="addTagContainer">
+                        </div>
+                </div>
+
+                <div class="pt-2 flex justify-end gap-2">
+                    <button onclick="closeAddModal()" class="px-4 py-2 text-gray-400 hover:text-white transition-colors font-medium text-sm">Cancelar</button>
+                    <button onclick="confirmAddTask()" class="px-6 py-2 bg-toshi-blue hover:bg-blue-600 text-white rounded-lg font-bold transition-colors text-sm shadow-lg shadow-blue-900/20">Adicionar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="editModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="bg-toshi-card border border-gray-700 rounded-xl w-full max-w-md p-6 shadow-2xl">
+            <h2 class="text-lg font-bold text-white mb-4">Editar Tarefa</h2>
+            
+            <div class="space-y-4">
+                <input type="text" id="editTaskInput" class="w-full bg-[#060D19] border border-gray-700 rounded-lg px-4 py-3 text-white focus:border-toshi-blue focus:outline-none focus:ring-1 focus:ring-toshi-blue">
+                
+                <div>
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="text-xs text-gray-400 font-bold uppercase tracking-wider">Notas</label>
+                    </div>
+                    <textarea id="editTaskDesc" rows="3" 
+                        class="w-full bg-[#060D19] border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:border-toshi-blue focus:outline-none focus:ring-1 focus:ring-toshi-blue transition-all placeholder-gray-600 resize-none"
+                        placeholder="Notas da tarefa..."></textarea>
+                </div>
+
+                <div>
+                    <p class="text-xs text-gray-400 mb-2 font-bold uppercase tracking-wider">Etiqueta</p>
+                    <div class="flex gap-2 flex-wrap" id="editTagContainer">
+                        </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button onclick="closeEditModal()" class="px-4 py-2 text-gray-400 hover:text-white transition-colors font-medium">Cancelar</button>
+                    <button onclick="saveEditTask()" class="px-6 py-2 bg-toshi-blue hover:bg-blue-600 text-white rounded-lg font-bold transition-colors">Salvar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="pomodoroModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="bg-toshi-card border border-gray-700 rounded-xl w-full max-w-sm p-6 shadow-2xl relative">
+            <button onclick="closePomodoro()" class="absolute top-4 right-4 text-gray-500 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            
+            <div class="text-center space-y-6">
+                <h2 class="text-xl font-bold text-white flex justify-center items-center gap-2">
+                    <i data-lucide="timer" class="text-toshi-blue"></i> Pomodoro
+                </h2>
+
+                <div class="text-6xl font-black text-white font-mono tracking-wider" id="timerDisplay">25:00</div>
+                
+                <div class="flex justify-center gap-3">
+                    <button onclick="toggleTimer()" id="timerToggleBtn" class="bg-toshi-blue hover:bg-blue-600 text-white w-14 h-14 rounded-full flex items-center justify-center transition-all shadow-lg active:scale-95">
+                        <i data-lucide="play" class="w-6 h-6 ml-1" id="timerIcon"></i>
+                    </button>
+                    <button onclick="openConfirmModal('Deseja reiniciar o cronômetro?', resetTimer)" class="bg-gray-800 hover:bg-gray-700 text-white w-14 h-14 rounded-full flex items-center justify-center transition-all border border-gray-700 active:scale-95">
+                        <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="pt-4 border-t border-gray-800">
+                    <div class="mb-4">
+                        <label class="text-xs text-gray-400 font-bold uppercase mb-2 block">Definir Tempo (Minutos)</label>
+                        <div class="relative">
+                            <input type="number" id="timerInput" min="1" max="180" value="25" 
+                                class="w-full bg-[#060D19] border border-gray-700 rounded-lg px-4 py-3 text-white text-center text-xl font-bold focus:border-toshi-blue focus:outline-none focus:ring-1 focus:ring-toshi-blue transition-all placeholder-gray-600"
+                                onchange="updateTimerSettings(this.value)" oninput="updateTimerSettings(this.value)">
+                            <div class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 text-sm font-medium pointer-events-none">min</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="settingsModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="bg-toshi-card border border-gray-700 rounded-xl w-full max-w-lg p-6 shadow-2xl">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                    <i data-lucide="sliders" class="w-5 h-5 text-toshi-blue"></i> Configurações
+                </h2>
+                <button onclick="closeSettings()" class="text-gray-400 hover:text-white"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <div class="space-y-6">
+                
+                <div class="space-y-3">
+                    <h3 class="text-sm font-bold text-toshi-grey uppercase tracking-wider">Pomodoro</h3>
+                    <div>
+                        <label class="text-xs text-gray-400 font-bold uppercase mb-2 block">Som do Alarme</label>
+                        <div class="flex gap-2">
+                            <label class="flex-1 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs text-white py-3 px-3 rounded-lg cursor-pointer text-center truncate transition-colors flex items-center justify-center gap-2">
+                                <i data-lucide="music" class="w-3 h-3 text-toshi-blue"></i>
+                                <span id="soundFileName">Padrão (Beep)</span>
+                                <input type="file" id="soundFile" accept="audio/*" class="hidden" onchange="handleSoundUpload(this)">
+                            </label>
+                            <button onclick="testSound()" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white px-4 rounded-lg" title="Testar Som">
+                                <i data-lucide="volume-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="h-px bg-gray-800 w-full"></div>
+
+                <div class="space-y-3">
+                    <h3 class="text-sm font-bold text-toshi-grey uppercase tracking-wider">Dados</h3>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button onclick="exportData()" class="flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white py-3 rounded-lg transition-all font-medium"><i data-lucide="download" class="w-4 h-4"></i> Exportar</button>
+                        <button onclick="triggerImport()" class="flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white py-3 rounded-lg transition-all font-medium"><i data-lucide="upload" class="w-4 h-4"></i> Importar</button>
+                        <input type="file" id="fileInput" class="hidden" accept=".json" onchange="importData(this)">
+                    </div>
+                </div>
+                
+                <div class="h-px bg-gray-800 w-full"></div>
+                
+                <div class="space-y-3">
+                    <h3 class="text-sm font-bold text-red-400 uppercase tracking-wider">Zona de Perigo</h3>
+                    <button onclick="openConfirmModal('Isso apagará TODAS as tarefas. Continuar?', clearWeek)" class="w-full flex items-center justify-center gap-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 py-3 rounded-lg transition-all font-medium"><i data-lucide="trash-2" class="w-4 h-4"></i> Limpar Semana Inteira</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-6 right-6 bg-toshi-blue text-white px-6 py-3 rounded-lg shadow-xl transform translate-y-24 transition-transform duration-300 font-medium flex items-center gap-3 z-50">
+        <i data-lucide="info" class="w-5 h-5"></i>
+        <span id="toastMsg">Mensagem</span>
+    </div>
+
+    <script>
+        // --- DATA & STATE ---
+        const DAYS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
+        const DAYS_LABEL = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
+        
+        let tasks = []; 
+        let currentDragId = null;
+        let currentAddDay = null;
+        let currentEditId = null;
+
+        // Pomodoro State
+        let timerInterval = null;
+        let timerTime = 25 * 60; // seconds
+        let timerInitial = 25 * 60;
+        let isTimerRunning = false;
+        let customAudio = null;
+        
+        // Modal Confirm State
+        let pendingConfirmAction = null;
+
+        // CORES ATUALIZADAS AQUI
+        const TAG_CONFIG = {
+            'teoria': { label: 'Teoria', bg: 'bg-red-500/10', text: 'text-red-500', border: 'border-red-500/30', color: '#EF4444' },
+            'questoes': { label: 'Questões', bg: 'bg-toshi-blue/10', text: 'text-toshi-blue', border: 'border-toshi-blue/30', color: '#0052FF' },
+            'revisao': { label: 'Revisão', bg: 'bg-toshi-green/10', text: 'text-toshi-green', border: 'border-toshi-green/30', color: '#0BC95F' },
+            'resumo': { label: 'Resumo', bg: 'bg-toshi-accent/10', text: 'text-[#9BDDFF]', border: 'border-toshi-accent/30', color: '#9BDDFF' }
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadTasks();
+            renderBoard();
+            lucide.createIcons();
+            renderTagSelectors();
+        });
+
+        // --- RENDER ---
+        function renderTagSelectors() {
+            const generateHTML = (namePrefix) => Object.entries(TAG_CONFIG).map(([key, style]) => `
+                <label class="cursor-pointer select-none">
+                    <input type="radio" name="${namePrefix}Tag" value="${key}" class="peer sr-only" ${key === 'teoria' ? 'checked' : ''}>
+                    <span class="block px-3 py-1.5 rounded-full text-xs font-bold border border-transparent peer-checked:border-${style.border.split('-')[2]} bg-${style.bg.split('-')[1]}/10 text-gray-400 peer-checked:${style.bg} peer-checked:${style.text} peer-checked:border transition-all hover:bg-gray-800">
+                        ${style.label}
+                    </span>
+                </label>
+            `).join('');
+
+            document.getElementById('addTagContainer').innerHTML = generateHTML('modal');
+            document.getElementById('editTagContainer').innerHTML = generateHTML('edit');
+        }
+
+        function renderBoard() {
+            const board = document.getElementById('weekBoard');
+            board.innerHTML = '';
+
+            DAYS.forEach((dayKey, index) => {
+                const dayTasks = tasks.filter(t => t.day === dayKey);
+                
+                const isToday = new Date().getDay() === (index + 1) % 7 ? 'text-toshi-blue' : 'text-gray-400';
+                const dayName = DAYS_LABEL[index];
+
+                const columnHTML = `
+                    <div class="flex-1 flex flex-col h-full min-w-[200px] day-column transition-colors duration-200" 
+                         id="${dayKey}"
+                         ondragover="allowDrop(event)"
+                         ondragleave="removeHighlight(event)"
+                         ondrop="drop(event)">
+                        
+                        <div class="p-4 border-b border-gray-800 bg-[#060D19] sticky top-0 z-10 flex justify-between items-center group">
+                            <div>
+                                <h3 class="font-bold text-lg ${isToday}">${dayName}</h3>
+                                <span class="text-xs text-gray-500 font-medium">${dayTasks.length} tarefas</span>
+                            </div>
+                            <button onclick="openAddModal('${dayKey}', '${dayName}')" class="opacity-0 group-hover:opacity-100 transition-opacity p-2 hover:bg-gray-800 rounded-lg text-toshi-blue" title="Adicionar">
+                                <i data-lucide="plus" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+
+                        <div class="flex-1 p-3 space-y-3 overflow-y-auto column-scroll pb-20 drop-zone" data-day="${dayKey}">
+                            ${dayTasks.map(task => createTaskCard(task)).join('')}
+                            ${dayTasks.length === 0 ? `<div class="text-center text-gray-700 text-sm py-10 italic select-none pointer-events-none">Sem estudos</div>` : ''}
+                        </div>
+                    </div>
+                `;
+                board.innerHTML += columnHTML;
+            });
+            lucide.createIcons();
+        }
+
+        function createTaskCard(task) {
+            const tagStyle = TAG_CONFIG[task.tag] || TAG_CONFIG['teoria'];
+            const completedClass = task.completed ? 'opacity-50 grayscale' : '';
+            const completedText = task.completed ? 'line-through text-gray-500' : 'text-gray-200';
+            
+            const hasNotes = task.description && task.description.trim().length > 0;
+            const notesIcon = hasNotes ? `<i data-lucide="file-text" class="w-3 h-3 text-toshi-accent/70"></i>` : '';
+            const cursorClass = hasNotes ? 'cursor-pointer has-notes' : 'cursor-grab';
+
+            return `
+                <div class="task-card relative bg-toshi-card border border-gray-800 hover:border-gray-600 rounded-lg p-3 group ${completedClass} ${cursorClass}"
+                     draggable="true"
+                     id="${task.id}"
+                     ondragstart="drag(event)"
+                     onclick="${hasNotes ? `toggleDescription('${task.id}')` : ''}">
+                    
+                    <div class="flex items-start gap-3">
+                        <label class="custom-checkbox mt-1 cursor-pointer" onclick="event.stopPropagation()">
+                            <input type="checkbox" class="sr-only" ${task.completed ? 'checked' : ''} onchange="toggleTask('${task.id}')">
+                            <div class="w-5 h-5 border-2 border-gray-600 rounded-full flex items-center justify-center transition-colors">
+                                <svg class="w-3 h-3 text-[#060D19] hidden font-bold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M5 13l4 4L19 7"></path></svg>
+                            </div>
+                        </label>
+
+                        <div class="flex-1 min-w-0">
+                            <div class="mb-1 flex justify-between items-start">
+                                <span class="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded ${tagStyle.bg} ${tagStyle.text} border ${tagStyle.border}">
+                                    ${tagStyle.label}
+                                </span>
+                                ${notesIcon}
+                            </div>
+                            <p class="text-sm font-medium leading-snug break-words ${completedText}">${task.title}</p>
+                        </div>
+                    </div>
+
+                    ${hasNotes ? `
+                    <div id="desc-${task.id}" class="hidden mt-3 pt-2 border-t border-gray-800/50 text-xs text-gray-400 whitespace-pre-line leading-relaxed note-content">
+                        ${task.description}
+                    </div>` : ''}
+
+                    <div class="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-toshi-card pl-2">
+                        <button onclick="event.stopPropagation(); openEditModal('${task.id}')" class="text-gray-400 hover:text-white p-1 rounded hover:bg-gray-700" title="Editar">
+                            <i data-lucide="edit-2" class="w-3 h-3 pointer-events-none"></i>
+                        </button>
+                        <button onclick="event.stopPropagation(); deleteTask('${task.id}')" class="text-gray-400 hover:text-red-400 p-1 rounded hover:bg-gray-700" title="Excluir">
+                            <i data-lucide="trash" class="w-3 h-3 pointer-events-none"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- NEW TOGGLE FUNCTION ---
+        function toggleDescription(id) {
+            const descEl = document.getElementById(`desc-${id}`);
+            if (descEl) {
+                descEl.classList.toggle('hidden');
+            }
+        }
+
+        // --- DRAG AND DROP ---
+        function drag(ev) {
+            currentDragId = ev.target.id;
+            ev.dataTransfer.setData("text", ev.target.id);
+            // Visual feedback for copy
+            ev.dataTransfer.effectAllowed = ev.ctrlKey ? 'copy' : 'move';
+            ev.target.classList.add('dragging');
+        }
+
+        function allowDrop(ev) {
+            ev.preventDefault();
+            // Update drop effect cursor based on CTRL key
+            ev.dataTransfer.dropEffect = ev.ctrlKey ? 'copy' : 'move';
+            
+            const column = ev.target.closest('.day-column');
+            if (column) column.classList.add('drag-over');
+        }
+
+        function removeHighlight(ev) {
+            const column = ev.target.closest('.day-column');
+            if (column) column.classList.remove('drag-over');
+        }
+
+        function drop(ev) {
+            ev.preventDefault();
+            const column = ev.target.closest('.day-column');
+            const dropZone = column ? column.querySelector('.drop-zone') : null;
+            
+            document.querySelectorAll('.day-column').forEach(c => c.classList.remove('drag-over'));
+            const draggedCard = document.getElementById(currentDragId);
+            if(draggedCard) draggedCard.classList.remove('dragging');
+
+            if (column && dropZone && currentDragId) {
+                const targetDay = column.id;
+                const afterElement = getDragAfterElement(dropZone, ev.clientY);
+                
+                // --- COPY OR MOVE LOGIC ---
+                if (ev.ctrlKey) {
+                    // COPY
+                    const originalTask = tasks.find(t => t.id === currentDragId);
+                    if (originalTask) {
+                        const newTask = { 
+                            ...originalTask, 
+                            id: 'task_' + Date.now(), // New ID
+                            day: targetDay 
+                        };
+                        
+                        // Insert copied task
+                         if (afterElement == null) {
+                            let lastIndexInDay = -1;
+                            tasks.forEach((t, i) => { if(t.day === targetDay) lastIndexInDay = i; });
+                            if(lastIndexInDay === -1) tasks.push(newTask);
+                            else tasks.splice(lastIndexInDay + 1, 0, newTask);
+                        } else {
+                            const afterId = afterElement.id;
+                            const afterTaskIndex = tasks.findIndex(t => t.id === afterId);
+                            tasks.splice(afterTaskIndex, 0, newTask);
+                        }
+                        
+                        showToast('Tarefa copiada!');
+                        saveTasks();
+                        renderBoard();
+                        
+                        // Flash animation on the newly created card (last inserted usually, but finding by ID is safer)
+                        setTimeout(() => {
+                           const newCard = document.getElementById(newTask.id);
+                           if(newCard) {
+                                newCard.animate([
+                                    { backgroundColor: 'rgba(0, 82, 255, 0.4)' },
+                                    { backgroundColor: '' }
+                                ], { duration: 500 });
+                           }
+                        }, 50);
+                    }
+                } else {
+                    // MOVE (Standard Logic)
+                    const taskIndex = tasks.findIndex(t => t.id === currentDragId);
+                    const [movedTask] = tasks.splice(taskIndex, 1);
+                    movedTask.day = targetDay;
+
+                    if (afterElement == null) {
+                        let lastIndexInDay = -1;
+                        tasks.forEach((t, i) => { if(t.day === targetDay) lastIndexInDay = i; });
+                        if(lastIndexInDay === -1) tasks.push(movedTask);
+                        else tasks.splice(lastIndexInDay + 1, 0, movedTask);
+                    } else {
+                        const afterId = afterElement.id;
+                        const afterTaskIndex = tasks.findIndex(t => t.id === afterId);
+                        tasks.splice(afterTaskIndex, 0, movedTask);
+                    }
+                    
+                    saveTasks();
+                    renderBoard();
+                    
+                    // Flash animation
+                    const newCard = document.getElementById(currentDragId);
+                    if(newCard) {
+                        newCard.animate([
+                            { backgroundColor: 'rgba(0, 82, 255, 0.2)' },
+                            { backgroundColor: '' }
+                        ], { duration: 500 });
+                    }
+                }
+            }
+            currentDragId = null;
+        }
+
+        function getDragAfterElement(container, y) {
+            const draggableElements = [...container.querySelectorAll('.task-card:not(.dragging)')];
+            return draggableElements.reduce((closest, child) => {
+                const box = child.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2;
+                if (offset < 0 && offset > closest.offset) {
+                    return { offset: offset, element: child };
+                } else {
+                    return closest;
+                }
+            }, { offset: Number.NEGATIVE_INFINITY }).element;
+        }
+
+
+        // --- TASK ACTIONS ---
+        function toggleTask(id) {
+            const task = tasks.find(t => t.id === id);
+            if (task) {
+                task.completed = !task.completed;
+                saveTasks();
+                renderBoard();
+            }
+        }
+
+        function deleteTask(id) {
+            openConfirmModal('Remover esta tarefa?', () => {
+                tasks = tasks.filter(t => t.id !== id);
+                saveTasks();
+                renderBoard();
+                showToast('Tarefa removida');
+            });
+        }
+
+        // --- MODALS (GENERIC) ---
+        function openConfirmModal(msg, action) {
+            document.getElementById('confirmMessage').innerText = msg;
+            pendingConfirmAction = action;
+            const modal = document.getElementById('confirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
+            document.getElementById('confirmModal').classList.remove('flex');
+            pendingConfirmAction = null;
+        }
+
+        function executeConfirmAction() {
+            if (pendingConfirmAction) pendingConfirmAction();
+            closeConfirmModal();
+        }
+
+        // --- ADD MODAL ---
+        function openAddModal(dayKey, dayName) {
+            currentAddDay = dayKey;
+            document.getElementById('addModalTitleDay').innerText = `Adicionar em ${dayName}`;
+            document.getElementById('modalTaskInput').value = '';
+            document.getElementById('modalTaskDesc').value = ''; 
+            document.querySelector('input[name="modalTag"][value="teoria"]').checked = true;
+            
+            const modal = document.getElementById('addModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => document.getElementById('modalTaskInput').focus(), 50);
+        }
+
+        function closeAddModal() {
+            document.getElementById('addModal').classList.add('hidden');
+            document.getElementById('addModal').classList.remove('flex');
+            currentAddDay = null;
+        }
+
+        function confirmAddTask() {
+            if (!currentAddDay) return;
+            const title = document.getElementById('modalTaskInput').value.trim();
+            const desc = document.getElementById('modalTaskDesc').value.trim();
+            const tag = document.querySelector('input[name="modalTag"]:checked').value;
+
+            if (!title) {
+                showToast('Digite o nome da matéria!');
+                return;
+            }
+
+            const newTask = {
+                id: 'task_' + Date.now(),
+                title, tag, description: desc, completed: false, day: currentAddDay
+            };
+
+            let lastIndexInDay = -1;
+            tasks.forEach((t, i) => { if(t.day === currentAddDay) lastIndexInDay = i; });
+            
+            if(lastIndexInDay !== -1) {
+                tasks.splice(lastIndexInDay + 1, 0, newTask);
+            } else {
+                tasks.push(newTask);
+            }
+
+            saveTasks();
+            renderBoard();
+            closeAddModal();
+            showToast('Tarefa adicionada!');
+        }
+        function handleModalEnter(e) { if (e.key === 'Enter') confirmAddTask(); }
+
+
+        // --- EDIT MODAL ---
+        function openEditModal(id) {
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+            currentEditId = id;
+            document.getElementById('editTaskInput').value = task.title;
+            document.getElementById('editTaskDesc').value = task.description || ''; 
+            
+            const tagRadio = document.querySelector(`input[name="editTag"][value="${task.tag}"]`);
+            if(tagRadio) tagRadio.checked = true;
+            
+            const modal = document.getElementById('editModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('editTaskInput').focus();
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').classList.add('hidden');
+            document.getElementById('editModal').classList.remove('flex');
+            currentEditId = null;
+        }
+
+        function saveEditTask() {
+            const newTitle = document.getElementById('editTaskInput').value.trim();
+            const newDesc = document.getElementById('editTaskDesc').value.trim();
+            const newTag = document.querySelector('input[name="editTag"]:checked').value;
+            
+            if (newTitle && currentEditId) {
+                const task = tasks.find(t => t.id === currentEditId);
+                task.title = newTitle;
+                task.description = newDesc;
+                task.tag = newTag;
+                saveTasks();
+                renderBoard();
+                closeEditModal();
+                showToast('Tarefa atualizada');
+            }
+        }
+
+        // --- POMODORO LOGIC ---
+        function openPomodoro() {
+            document.getElementById('pomodoroModal').classList.remove('hidden');
+            document.getElementById('pomodoroModal').classList.add('flex');
+        }
+
+        function closePomodoro() {
+            document.getElementById('pomodoroModal').classList.add('hidden');
+            document.getElementById('pomodoroModal').classList.remove('flex');
+        }
+
+        function updateTimerSettings(minutes) {
+            if(isTimerRunning) return; 
+            
+            let min = parseInt(minutes);
+            if(isNaN(min) || min < 1) min = 1; // Mínimo 1 minuto
+            
+            timerInitial = min * 60;
+            timerTime = timerInitial;
+            updateTimerDisplay();
+        }
+
+        function updateTimerDisplay() {
+            const minutes = Math.floor(timerTime / 60);
+            const seconds = timerTime % 60;
+            document.getElementById('timerDisplay').innerText = 
+                `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+
+        function toggleTimer() {
+            if (isTimerRunning) {
+                // Pause
+                clearInterval(timerInterval);
+                isTimerRunning = false;
+                document.getElementById('timerIcon').setAttribute('data-lucide', 'play');
+                document.getElementById('pomodoroBtn').classList.remove('pomodoro-active');
+                document.getElementById('pomodoroBadge').classList.add('hidden');
+            } else {
+                // Start
+                if(timerTime <= 0) timerTime = timerInitial;
+                isTimerRunning = true;
+                document.getElementById('timerIcon').setAttribute('data-lucide', 'pause');
+                document.getElementById('pomodoroBtn').classList.add('pomodoro-active');
+                document.getElementById('pomodoroBadge').classList.remove('hidden');
+                
+                timerInterval = setInterval(() => {
+                    timerTime--;
+                    updateTimerDisplay();
+                    if (timerTime <= 0) {
+                        timerFinished();
+                    }
+                }, 1000);
+            }
+            lucide.createIcons();
+        }
+
+        function resetTimer() {
+            clearInterval(timerInterval);
+            isTimerRunning = false;
+            // Get value from input to reset to user defined time
+            let inputValue = document.getElementById('timerInput').value;
+            let min = parseInt(inputValue);
+            if(isNaN(min) || min < 1) min = 25;
+
+            timerInitial = min * 60;
+            timerTime = timerInitial;
+            
+            updateTimerDisplay();
+            document.getElementById('timerIcon').setAttribute('data-lucide', 'play');
+            document.getElementById('pomodoroBtn').classList.remove('pomodoro-active');
+            document.getElementById('pomodoroBadge').classList.add('hidden');
+            lucide.createIcons();
+        }
+
+        function timerFinished() {
+            resetTimer();
+            showToast("Tempo esgotado! 🍅");
+            playAlarm();
+            openPomodoro();
+        }
+
+        // Audio Handling
+        function handleSoundUpload(input) {
+            const file = input.files[0];
+            if (file) {
+                document.getElementById('soundFileName').innerText = file.name;
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    customAudio = new Audio(e.target.result);
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function playAlarm() {
+            if (customAudio) {
+                customAudio.currentTime = 0;
+                customAudio.play();
+            } else {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.1);
+                
+                gain.gain.setValueAtTime(0.5, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1);
+                
+                osc.start();
+                osc.stop(ctx.currentTime + 1);
+            }
+        }
+
+        function testSound() {
+            playAlarm();
+        }
+
+        // --- SETTINGS (GENERIC) ---
+        function openSettings() {
+            const modal = document.getElementById('settingsModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeSettings() {
+            const modal = document.getElementById('settingsModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+        
+        function clearWeek() {
+            tasks = [];
+            saveTasks();
+            renderBoard();
+            closeSettings();
+            showToast('Semana limpa com sucesso!');
+        }
+
+        // --- DATA PERSISTENCE & UTILS ---
+        function saveTasks() { localStorage.setItem('toshi_planner_tasks', JSON.stringify(tasks)); }
+        function loadTasks() {
+            const saved = localStorage.getItem('toshi_planner_tasks');
+            if (saved) tasks = JSON.parse(saved);
+            else tasks = [{id: 'welcome', title: 'Bem-vindo! Tente me arrastar ou editar 🚀', tag: 'teoria', completed: false, day: 'seg'}];
+        }
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').innerText = msg;
+            toast.classList.remove('translate-y-24');
+            setTimeout(() => toast.classList.add('translate-y-24'), 3000);
+        }
+        
+        function exportData() {
+            const blob = new Blob([JSON.stringify(tasks, null, 2)], {type: "application/json"});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href=url; a.download=`toshi_planner.json`;
+            a.click(); URL.revokeObjectURL(url);
+        }
+        function triggerImport() { document.getElementById('fileInput').click(); }
+        function importData(input) {
+            const file = input.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try { tasks = JSON.parse(e.target.result); saveTasks(); renderBoard(); closeSettings(); showToast('Importado!'); }
+                catch(e) { alert('Erro no arquivo'); }
+            };
+            reader.readAsText(file);
+        }
+
+        window.onclick = function(e) {
+            if(e.target.id == 'addModal') closeAddModal();
+            if(e.target.id == 'editModal') closeEditModal();
+            if(e.target.id == 'settingsModal') closeSettings();
+            if(e.target.id == 'pomodoroModal') closePomodoro();
+            if(e.target.id == 'confirmModal') closeConfirmModal();
+        }
+    </script>
+</body>
+</html>
