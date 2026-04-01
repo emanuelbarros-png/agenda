@@ -1,0 +1,69 @@
+{
+  "entities": {
+    "Assunto": {
+      "title": "Assunto",
+      "description": "A topic within a subject",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "nome": { "type": "string" },
+        "videoAula": { "type": "boolean" },
+        "pdfLido": { "type": "boolean" },
+        "questoes": { "type": "number" },
+        "porcentagemAcerto": { "type": "number" },
+        "innerExpanded": { "type": "boolean" }
+      },
+      "required": ["id", "nome", "videoAula", "pdfLido", "questoes", "porcentagemAcerto", "innerExpanded"]
+    },
+    "Materia": {
+      "title": "Materia",
+      "description": "A subject containing topics",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "nome": { "type": "string" },
+        "expanded": { "type": "boolean" },
+        "assuntos": {
+          "type": "array",
+          "items": { "$ref": "Assunto" }
+        }
+      },
+      "required": ["id", "nome", "expanded", "assuntos"]
+    },
+    "Config": {
+      "title": "Config",
+      "description": "User settings for the tracker",
+      "type": "object",
+      "properties": {
+        "goalQuestions": { "type": "number" },
+        "thresholdGreen": { "type": "number" },
+        "thresholdYellow": { "type": "number" }
+      },
+      "required": ["goalQuestions", "thresholdGreen", "thresholdYellow"]
+    },
+    "TrackerData": {
+      "title": "TrackerData",
+      "description": "The complete study tracker data for a user",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "gerais": {
+          "type": "array",
+          "items": { "$ref": "Materia" }
+        },
+        "especificos": {
+          "type": "array",
+          "items": { "$ref": "Materia" }
+        },
+        "config": { "$ref": "Config" }
+      },
+      "required": ["uid", "gerais", "especificos", "config"]
+    }
+  },
+  "firestore": {
+    "user_trackers/{userId}": {
+      "schema": "TrackerData",
+      "description": "Stores the study tracker data for each user"
+    }
+  }
+}
